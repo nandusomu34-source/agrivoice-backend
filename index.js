@@ -13,7 +13,7 @@ app.use(cors());
 // Dynamic PORT for cloud deployment
 const PORT = process.env.PORT || 3000;
 
-// Basic health check
+// Health check
 app.get("/", (req, res) => {
     res.send("AgriVoice server is running");
 });
@@ -25,7 +25,6 @@ const groq = new Groq({
 app.post("/webhook", async (req, res) => {
     try {
 
-        // Basic request validation
         if (!req.body || !req.body.queryResult) {
             return res.status(400).json({
                 fulfillmentText: "Invalid request."
@@ -33,54 +32,44 @@ app.post("/webhook", async (req, res) => {
         }
 
         const userQuery = req.body.queryResult.queryText || "";
-        console.log("Raw text received:", userQuery);
+        console.log("User Query:", userQuery);
 
-        const textLower = userQuery.toLowerCase();
-
-        // 🌾 Agriculture Keyword Filter
-        const agriKeywords = [
-            "crop", "soil", "rice", "wheat", "fertilizer",
-            "irrigation", "farming", "pest", "seed",
-            "dhan", "kheti", "khad", "beej",
-            "vari", "eruvu",
-            "फसल", "धान", "गेहूं", "खाद",
-            "పంట", "వరి", "గోధుమ", "ఎరువు"
-        ];
-
-        const isAgriculture = agriKeywords.some(keyword =>
-            textLower.includes(keyword)
-        );
-
-        if (!isAgriculture) {
+        if (!userQuery.trim()) {
             return res.json({
-                fulfillmentText:
-                    "I can only answer agriculture and agritech related questions."
+                fulfillmentText: "Please ask a question."
             });
         }
 
         const completion = await groq.chat.completions.create({
-            // Faster & better for phone calls
             model: "llama-3.1-8b-instant",
-            max_tokens: 150,
+            max_tokens: 180,
             temperature: 0.3,
             messages: [
                 {
                     role: "system",
                     content: `
-You are an agriculture expert assistant.
+You are an expert agriculture assistant.
 
-Rules:
-1. Detect the user's language automatically.
-2. If it sounds Hindi (even in English letters like 'dhan ki kheti'), respond fully in proper Hindi script.
-3. If it sounds Telugu (even in English letters like 'vari pant'), respond fully in proper Telugu script.
-4. Otherwise respond in English.
-5. Do not mix languages.
-6. Keep response short and simple.
-7. Do not use symbols or markdown.
-8. Answer only agriculture related questions.
+IMPORTANT:
+- You must answer ONLY agriculture and agritech related questions.
+- If the question is not related to agriculture, reply:
+  "I can only answer agriculture and agritech related questions."
 
-It should answer any agriculture related question in a simple way without any symbols 
-It should not respond to other fields and it should only work for agriculture.
+LANGUAGE RULE:
+- Detect the user's language automatically.
+- If it sounds Hindi (even written like 'dhan ki kheti'), respond fully in proper Hindi script.
+- If it sounds Telugu (even written like 'vari pant'), respond fully in proper Telugu script.
+- Otherwise respond in English.
+- Do not mix languages.
+
+FORMAT:
+- Keep response short.
+- Keep it voice friendly.
+- No markdown.
+- No special symbols.
+- Simple clear explanation.
+
+Provide practical farming guidance.
 `
                 },
                 {
@@ -92,16 +81,16 @@ It should not respond to other fields and it should only work for agriculture.
 
         const aiResponse =
             completion?.choices?.[0]?.message?.content ||
-            "System error.";
+            "System temporarily unavailable.";
 
-        res.json({
+        return res.json({
             fulfillmentText: aiResponse
         });
 
     } catch (error) {
         console.error("ERROR:", error.message);
 
-        res.json({
+        return res.json({
             fulfillmentText: "System temporarily unavailable. Please try again."
         });
     }
